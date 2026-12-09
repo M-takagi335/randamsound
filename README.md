@@ -40,7 +40,7 @@ npm run test:e2e
 - TypeScript、Vite（MIT）、ブラウザ標準DOMおよびCanvas、ZIP処理にfflate（MIT）を使用します。
 - Web Audio APIの `AudioContext.currentTime` に対する先読み予約により、トラックごとに独立した開始時刻を設定します。AudioWorkletの通知と通常タイマーで予約を補い、停止時は予約済みソースも破棄します。マスター出力にはコンプレッサーとピーク制限を適用します。
 - ノイズ除去はWeb WorkerのSTFTで音の小さいフレームから周波数ごとのノイズ成分を推定し、スペクトル減算で抑えます。効果音を試聴しながら強度を調整でき、処理後の音声は必要時に再生成します。
-- MP3書き出しは `OfflineAudioContext` でミックスし、Web WorkerでLAMEのJavaScript版を使って変換します。エンコーダーは無改変の独立したアセットとして配信します。[エンコーダーのライセンスと対応ソース](public/licenses/lamejs.txt)
+- MP3書き出しは `OfflineAudioContext` でミックスし、Web WorkerでLAMEのWebAssembly版を使って変換します。エンコーダーは無改変の独立したアセットとして配信します。[エンコーダーのライセンスと対応ソース](public/licenses/lamejs.txt)
 - IndexedDBに元音声のBlobと、トラック、ゲイン、再生条件、編集パラメーターを保存します。プロジェクトやトラックの複製は元Blobを共有し、利用するプロジェクトがなくなったBlobを削除します。ZIPには設定JSONと元音声が含まれます。ブラウザのデータ消去、プライベートブラウズの終了、端末のストレージ整理などでデータが失われる場合があります。
 
 技術資料は [AudioWorklet](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet)、[AudioBufferSourceNode.start](https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode/start)、[MediaRecorder](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder)、[Vite](https://vite.dev/guide/)、[fflate](https://github.com/101arrowz/fflate) を参照してください。

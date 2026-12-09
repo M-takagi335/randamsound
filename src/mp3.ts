@@ -63,10 +63,10 @@ async function renderAudio(mixer: Mixer, project: Project, duration: number, pro
   return ctx.startRendering()
 }
 
-async function encode(audio: AudioBuffer, progress: (text: string) => void) {
+async function exportMp3(mixer: Mixer, project: Project, duration: number, progress: (text: string) => void) {
   const worker = new Worker(new URL('./mp3.worker.ts', import.meta.url), {type: 'module'})
   const parts: ArrayBuffer[] = []
-  type Response = {parts?: ArrayBuffer[]; error?: string}
+  type Response = {part?: ArrayBuffer; error?: string}
   async function send(data: object, transfer: Transferable[] = []) {
     const result = await new Promise<Response>((resolve, reject) => {
       worker.onmessage = (event: MessageEvent<Response>) => resolve(event.data)
@@ -75,12 +75,18 @@ async function encode(audio: AudioBuffer, progress: (text: string) => void) {
       worker.postMessage(data, transfer)
     })
     if (result.error) throw new Error('MP3の変換に失敗しました。' + result.error)
-    parts.push(...(result.parts ?? []))
+    if (result.part?.byteLength) parts.push(result.part)
   }
   try {
+    const [render, init] = await Promise.allSettled([
+      renderAudio(mixer, project, duration, progress),
+      send({type: 'init', sampleRate})
+    ])
+    if (render.status === 'rejected') throw render.reason
+    if (init.status === 'rejected') throw init.reason
+    const audio = render.value
     progress('MP3に変換中 · 0%')
-    await send({type: 'init', sampleRate: audio.sampleRate})
-    const chunk = 1152 * 32
+    const chunk = 1152 * 96
     const channels = [audio.getChannelData(0), audio.getChannelData(1)]
     let percent = 0
     for (let offset = 0; offset < audio.length; offset += chunk) {
@@ -149,8 +155,7 @@ export function openMp3Export(mixer: Mixer, project: Project) {
     message.classList.remove('warning')
     const progress = (text: string) => { message.textContent = text }
     try {
-      const rendered = await renderAudio(mixer, project, duration, progress)
-      url = URL.createObjectURL(await encode(rendered, progress))
+      url = URL.createObjectURL(await exportMp3(mixer, project, duration, progress))
       download.href = url
       download.download = (project.name.replace(/[\\/:*?"<>|]/g, '_') || 'randamsound') + '.mp3'
       download.hidden = false

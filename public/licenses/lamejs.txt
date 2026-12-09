@@ -1,21 +1,26 @@
 randamsound MP3 encoder notice
 
-This feature uses the unmodified @breezystack/lamejs 1.2.7 ES module,
-a JavaScript port of the LAME MP3 encoder by the LAME project and
-Alex Zhukov. The module is loaded as a separate asset by the MP3 worker.
+This feature uses the unmodified mp3.wasm from wasm-media-encoders 0.7.0,
+a WebAssembly build of the LAME MP3 encoder. The binary is loaded as a
+separate asset by the MP3 worker.
 LAME project: https://lame.sourceforge.io/
 
-The encoder is licensed under GNU LGPL 3.0.
+The LAME library is licensed under the GNU Library General Public License
+version 2 or later. This distribution uses GNU LGPL 3.0.
 License: https://randamsound.vercel.app/licenses/lgpl-3.0.txt
 GNU GPL 3.0: https://randamsound.vercel.app/licenses/gpl-3.0.txt
-Upstream notice: https://randamsound.vercel.app/licenses/lamejs-upstream.txt
+LAME upstream license: https://randamsound.vercel.app/licenses/lame-upstream.txt
+wasm-media-encoders MIT license: https://randamsound.vercel.app/licenses/wasm-media-encoders.txt
 
-Corresponding encoder source and build configuration (npm release gitHead):
-https://github.com/gideonstele/lamejs/tree/1fb0ef5fa177413107e2e107d054a9b994e3f79c
-https://github.com/gideonstele/lamejs/archive/1fb0ef5fa177413107e2e107d054a9b994e3f79c.tar.gz
+Corresponding source and build configuration (npm release gitHead):
+https://github.com/arseneyr/wasm-media-encoders/tree/4a45333baadbab312d1cc0911151dfad23157c51
+https://github.com/arseneyr/wasm-media-encoders/archive/4a45333baadbab312d1cc0911151dfad23157c51.tar.gz
+LAME source at the release's submodule revision:
+https://github.com/arseneyr/lame/tree/98db548e8e851defbba3184125ce10725355c332
+https://github.com/arseneyr/lame/archive/98db548e8e851defbba3184125ce10725355c332.tar.gz
 
-To use a compatible modified encoder, replace the separate lamejs.js module
-at node_modules/@breezystack/lamejs/dist/lamejs.js before building, or
-replace the emitted assets/lamejs-*.js file while keeping its filename.
+To use a compatible modified encoder, replace the separate mp3.wasm file
+at node_modules/wasm-media-encoders/wasm/mp3.wasm before building, or
+replace the emitted assets/mp3-*.wasm file while keeping its filename.
 Application source and build instructions:
 https://github.com/M-takagi335/randamsound

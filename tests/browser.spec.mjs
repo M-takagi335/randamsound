@@ -225,14 +225,29 @@ test('exports a 1-minute 3-second MP3 on demand without starting live playback',
   await expect(dialog.getByText(/書き出し時間は1秒/)).toBeVisible()
   await dialog.getByRole('spinbutton', {name:'分', exact:true}).fill('1')
   await dialog.getByRole('spinbutton', {name:'秒', exact:true}).fill('3')
+  if (process.env.MP3_BENCHMARK) {
+    await dialog.locator('[data-message]').evaluate(status => {
+      const start = performance.now()
+      window.mp3Phases = {}
+      new MutationObserver(() => {
+        const stage = status.textContent.split(' · ')[0]
+        window.mp3Phases[stage] ??= Math.round(performance.now() - start)
+      }).observe(status, {childList: true})
+    })
+  }
   await dialog.getByRole('button', {name:'MP3を作成'}).click()
   const link = dialog.getByRole('link', {name:'MP3をダウンロード'})
   await expect(link).toBeVisible({timeout: 30_000})
   const downloadPromise = page.waitForEvent('download')
+  const downloadStarted = performance.now()
   await link.click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('新規プロジェクト.mp3')
   const mp3 = await readFile(await download.path())
+  if (process.env.MP3_BENCHMARK) {
+    console.log('MP3 timing (ms)', await page.evaluate(() => window.mp3Phases),
+      'download', Math.round(performance.now() - downloadStarted))
+  }
   expect(mp3[0]).toBe(0xff)
   const result = await page.evaluate(async data => {
     const context = new OfflineAudioContext(2, 1, 44100)
