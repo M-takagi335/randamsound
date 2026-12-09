@@ -2,6 +2,7 @@ import './style.css'
 import { Mixer } from './audio'
 import { openEditor } from './editor'
 import { openRecorder } from './record'
+import { canExportMp3, openMp3Export } from './mp3'
 import { id, newProject, newTrack, defaultEdit, clock, percent, type Project, type Track, type Clip } from './model'
 import * as storage from './storage'
 
@@ -25,7 +26,8 @@ app.innerHTML = `
     </section>
     <section class="transport" aria-label="全体の再生操作">
       <div class="trans-controls"><button id="play-all" class="primary">▶ 全体再生</button>
-        <button id="pause-all">Ⅱ 一時停止</button><button id="stop-all">■ 停止</button></div>
+        <button id="pause-all">Ⅱ 一時停止</button><button id="stop-all">■ 停止</button>
+        <button id="mp3-export" class="outline" disabled>MP3書き出し</button></div>
       <div class="elapsed"><span class="caption"><i id="state-dot"></i><span id="play-state">停止中</span></span><strong id="elapsed">00:00</strong></div>
       <div class="master"><label for="master">マスター音量</label><output id="master-value">80%</output>
         <input id="master" type="range" min="0" max="1" step="0.01"><meter id="master-meter" aria-label="出力レベル" min="0" max="1" low=".3" high=".85" optimum=".55" value="0"></meter></div>
@@ -167,6 +169,7 @@ function updateStatus() {
   if (!current) return
   const available = current.tracks.some(t => t.clips.some(c => c.enabled))
   get<HTMLButtonElement>('play-all').disabled = !available
+  get<HTMLButtonElement>('mp3-export').disabled = !canExportMp3(current)
   get<HTMLButtonElement>('pause-all').disabled = !mixer.running
   get<HTMLButtonElement>('stop-all').disabled = !mixer.running && !current.tracks.some(t => t.clips.some(c => mixer.isPreviewing(c.id)))
   get('pause-all').textContent = mixer.paused ? '▶ 再開' : 'Ⅱ 一時停止'
@@ -430,6 +433,7 @@ get('add-track').onclick = () => editProject({...current, tracks: [...current.tr
 get('play-all').onclick = () => void mixer.start(current.tracks).catch(failure)
 get('pause-all').onclick = () => void mixer.togglePause().catch(failure)
 get('stop-all').onclick = () => mixer.stop()
+get('mp3-export').onclick = () => openMp3Export(mixer, current)
 const themeButton = get('theme')
 function setTheme(theme: string) {
   document.documentElement.dataset.theme = theme

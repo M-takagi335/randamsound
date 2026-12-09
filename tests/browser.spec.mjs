@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 function wav(name, duration, frequency) {
   const sampleRate = 8000
@@ -76,7 +77,7 @@ test('mixes a long loop and fixed/random effects, changes live settings, pauses 
   expect(fixed[0].length).not.toEqual(fixed[1].length)
   expect(fixed[1].at - fixed[0].at).toBeCloseTo(.35, 2)
   expect(fixed[2].at - fixed[1].at).toBeCloseTo(.35, 2)
-  expect(await page.evaluate(() => window.voices.some(v => v.loop && v.length >= 179))).toBeTruthy()
+  await expect.poll(() => page.evaluate(() => window.voices.some(v => v.loop && v.length >= 179))).toBeTruthy()
   await expect(music).toHaveClass(/playing/)
   await expect.poll(async () => Number(await page.locator('#master-meter').getAttribute('value'))).toBeGreaterThan(.005)
   const level = async () => Number(await page.locator('#master-meter').getAttribute('value'))
@@ -204,4 +205,58 @@ test('drops audio and manages tracks, material inclusion and projects using save
   await expect(page.locator('.track')).toHaveCount(1)
   await page.getByRole('button', {name:'▶ 全体再生'}).click()
   await expect.poll(() => page.evaluate(() => window.voices.length)).toBeGreaterThan(0)
+})
+
+test('exports a 1-minute 3-second MP3 on demand without starting live playback', async ({page}) => {
+  await expect(page.getByRole('button', {name:'MP3書き出し'})).toBeDisabled()
+  const track = page.locator('.track').first()
+  await track.locator('[data-upload]').setInputFiles(wav('ループ.wav', 2, 440))
+  await track.locator('[data-field="mode"]').selectOption('loop')
+  await page.getByRole('button', {name:'＋ トラックを追加'}).click()
+  const muted = page.locator('.track').nth(1)
+  await muted.locator('[data-upload]').setInputFiles(wav('ミュート.wav', 1, 660))
+  await expect(muted.locator('.clip')).toHaveCount(1)
+  await muted.getByRole('button', {name:'ミュート', exact:true}).click()
+
+  await page.getByRole('button', {name:'MP3書き出し'}).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('spinbutton', {name:'分', exact:true}).fill('0')
+  await dialog.getByRole('button', {name:'MP3を作成'}).click()
+  await expect(dialog.getByText(/書き出し時間は1秒/)).toBeVisible()
+  await dialog.getByRole('spinbutton', {name:'分', exact:true}).fill('1')
+  await dialog.getByRole('spinbutton', {name:'秒', exact:true}).fill('3')
+  await dialog.getByRole('button', {name:'MP3を作成'}).click()
+  const link = dialog.getByRole('link', {name:'MP3をダウンロード'})
+  await expect(link).toBeVisible({timeout: 30_000})
+  const downloadPromise = page.waitForEvent('download')
+  await link.click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('新規プロジェクト.mp3')
+  const mp3 = await readFile(await download.path())
+  expect(mp3[0]).toBe(0xff)
+  const result = await page.evaluate(async data => {
+    const context = new OfflineAudioContext(2, 1, 44100)
+    const audio = await context.decodeAudioData(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer)
+    const samples = audio.getChannelData(0)
+    const rate = audio.sampleRate
+    function amplitude(frequency, time) {
+      let sine = 0, cosine = 0
+      const length = Math.floor(rate * .2)
+      for (let i = 0; i < length; i++) {
+        const t = 2 * Math.PI * frequency * i / rate
+        const sample = samples[Math.floor(time * rate) + i]
+        sine += sample * Math.sin(t)
+        cosine += sample * Math.cos(t)
+      }
+      return 2 * Math.hypot(sine, cosine) / length
+    }
+    return {duration: audio.duration, active: amplitude(440, .3), quiet: amplitude(660, .3),
+      stillLooping: amplitude(440, 62.3), voices: window.voices}
+  }, mp3.toString('base64'))
+  expect(Math.abs(result.duration - 63)).toBeLessThan(.1)
+  expect(result.active).toBeGreaterThan(.1)
+  expect(result.quiet).toBeLessThan(.005)
+  expect(result.stillLooping).toBeGreaterThan(.1)
+  expect(result.voices).toHaveLength(1)
+  await expect(page.locator('#play-state')).toHaveText('停止中')
 })

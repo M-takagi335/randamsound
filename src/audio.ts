@@ -1,7 +1,36 @@
 import { asset } from './storage'
 import { choose, nextStart, type Clip, type Project, type Track } from './model'
 
-type Voice = {source: AudioBufferSourceNode; gain: GainNode; clipId: string; when: number; end: number}
+export type Voice = {source: AudioBufferSourceNode; gain: GainNode; clipId: string; when: number; end: number}
+export const maxOverlaps = 32
+export function mixOutput(ctx: BaseAudioContext, master: GainNode, destination: AudioNode) {
+  const limiter = ctx.createDynamicsCompressor()
+  limiter.threshold.value = -8
+  limiter.knee.value = 3
+  limiter.ratio.value = 20
+  limiter.attack.value = 0.003
+  const clipper = ctx.createWaveShaper()
+  clipper.curve = Float32Array.from({length: 4097}, (_, i) => Math.max(-0.99, Math.min(0.99, i / 2048 - 1)))
+  master.connect(limiter).connect(clipper).connect(destination)
+}
+
+export function createVoice(ctx: BaseAudioContext, clip: Clip, buffer: AudioBuffer,
+  destination: AudioNode, when: number, loop: boolean): Voice {
+  const source = ctx.createBufferSource()
+  const gain = ctx.createGain()
+  const {edit} = clip
+  const end = Math.min(buffer.duration, edit.end)
+  if (end <= edit.start) throw new Error('有効な再生範囲を設定してください。')
+  source.buffer = buffer
+  source.loop = loop
+  source.loopStart = edit.start
+  source.loopEnd = end
+  gain.gain.value = edit.gain
+  source.connect(gain).connect(destination)
+  if (loop) source.start(when, edit.start)
+  else source.start(when, edit.start, end - edit.start)
+  return {source, gain, clipId: clip.id, when, end: loop ? Infinity : when + end - edit.start}
+}
 type Playback = {
   track: Track; gain: GainNode; voices: Set<Voice>; at: number; previous?: string;
   loading: boolean; revision: number
@@ -28,16 +57,10 @@ export class Mixer {
     if (this.context) return this.context
     const ctx = this.context = new AudioContext()
     this.master = ctx.createGain()
-    const limiter = ctx.createDynamicsCompressor()
-    limiter.threshold.value = -8
-    limiter.knee.value = 3
-    limiter.ratio.value = 20
-    limiter.attack.value = 0.003
-    const clipper = ctx.createWaveShaper()
-    clipper.curve = Float32Array.from({length: 4097}, (_, i) => Math.max(-0.99, Math.min(0.99, i / 2048 - 1)))
     this.analyser = ctx.createAnalyser()
     this.analyser.fftSize = this.meter.length
-    this.master.connect(limiter).connect(clipper).connect(this.analyser).connect(ctx.destination)
+    mixOutput(ctx, this.master, this.analyser)
+    this.analyser.connect(ctx.destination)
     if (this.project) this.master.gain.value = this.project.volume
     if (ctx.audioWorklet) void ctx.audioWorklet.addModule(import.meta.env.BASE_URL + 'audio-clock.js').then(() => {
       this.worklet = new AudioWorkletNode(ctx, 'audio-clock', {numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1]})
@@ -206,12 +229,11 @@ export class Mixer {
       const buffer = await this.buffer(clip)
       if (revision !== state.revision || this.playing.get(state.track.id) !== state) return
       const current = state.track.clips.find(c => c.id === clip.id)!
-      const {edit} = current
       const when = Math.max(state.at, this.ctx.currentTime + 0.02)
       const loop = state.track.mode === 'loop'
-      const voice = this.voice(current, buffer, state.gain, when, loop)
+      const voice = createVoice(this.ctx, current, buffer, state.gain, when, loop)
       const overlapping = [...state.voices].filter(other => other.end > when)
-      if (overlapping.length >= 32) {
+      if (overlapping.length >= maxOverlaps) {
         const oldest = overlapping[0]
         this.kill(oldest)
         state.voices.delete(oldest)
@@ -222,7 +244,7 @@ export class Mixer {
         this.kill(voice)
       }
       state.previous = current.id
-      state.at = loop ? Infinity : nextStart(state.track, when, Math.min(buffer.duration, edit.end) - edit.start)
+      state.at = loop ? Infinity : nextStart(state.track, when, voice.end - when)
     } catch (error) {
       if (revision === state.revision && this.playing.get(state.track.id) === state) {
         this.stop(state.track.id)
@@ -232,22 +254,6 @@ export class Mixer {
       state.loading = false
       if (this.playing.get(state.track.id) === state) queueMicrotask(() => this.tick())
     }
-  }
-  private voice(clip: Clip, buffer: AudioBuffer, destination: AudioNode, when: number, loop: boolean): Voice {
-    const source = this.ctx.createBufferSource()
-    const gain = this.ctx.createGain()
-    const {edit} = clip
-    const end = Math.min(buffer.duration, edit.end)
-    if (end <= edit.start) throw new Error('有効な再生範囲を設定してください。')
-    source.buffer = buffer
-    source.loop = loop
-    source.loopStart = edit.start
-    source.loopEnd = end
-    gain.gain.value = edit.gain
-    source.connect(gain).connect(destination)
-    if (loop) source.start(when, edit.start)
-    else source.start(when, edit.start, end - edit.start)
-    return {source, gain, clipId: clip.id, when, end: loop ? Infinity : when + end - edit.start}
   }
   private kill(voice: Voice) {
     voice.source.onended = null
@@ -296,7 +302,7 @@ export class Mixer {
       await this.unlock()
       const buffer = await this.buffer(clip)
       if (revision !== this.previewRevision) return
-      const voice = this.voice(clip, buffer, this.master!, this.ctx.currentTime + 0.02, false)
+      const voice = createVoice(this.ctx, clip, buffer, this.master!, this.ctx.currentTime + 0.02, false)
       this.preview = voice
       voice.source.onended = () => this.stopPreview()
     } finally {

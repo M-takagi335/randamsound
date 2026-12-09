@@ -85,6 +85,9 @@ summary::-webkit-details-marker { display: none; }
 .menu button:hover:enabled { background: var(--hover); }
 .transport { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(100px, .44fr) minmax(180px, .66fr); gap: 20px; align-items: center; border: 1px solid var(--line); border-radius: 13px; padding: 18px 21px; background: var(--panel); box-shadow: 0 9px 24px var(--shadow); }
 .trans-controls button { min-height: 41px; }
+.download { color: var(--accent-text); font-size: 13px; font-weight: 650; padding: 8px 11px; border: 1px solid var(--accent-text); border-radius: 7px; }
+.download:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+.encoder-license { justify-self: start; color: var(--muted); font-size: 11px; }
 .elapsed { display: grid; justify-content: start; border-left: 1px solid var(--line); padding-left: 18px; gap: 4px; }
 .elapsed strong, .record-time { font-family: ui-monospace, Consolas, monospace; font-size: 26px; letter-spacing: -.045em; line-height: 1; font-variant-numeric: tabular-nums; }
 .elapsed .caption { display: flex; align-items: center; gap: 6px; }

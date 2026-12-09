@@ -20,6 +20,7 @@
   },
   "homepage": "https://github.com/M-takagi335/randamsound#readme",
   "dependencies": {
+    "@breezystack/lamejs": "1.2.7",
     "fflate": "^0.8.4"
   },
   "devDependencies": {
